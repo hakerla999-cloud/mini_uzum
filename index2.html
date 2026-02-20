@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Mini GPT — Single HTML AI Assistant</title>
+<style>
+  :root{--bg:#071028;--panel:#0f1724;--muted:#9aa4b2;--accent:#2a9df4}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,Arial,Helvetica,sans-serif;background:linear-gradient(180deg,#071028 0%, #071729 100%);color:#e6eef6;min-height:100vh;display:flex;align-items:stretch}
+  .app{width:100%;max-width:1200px;margin:20px auto;display:grid;grid-template-columns:320px 1fr;border-radius:12px;overflow:hidden;box-shadow:0 8px 30px rgba(2,6,23,0.6)}
+  .sidebar{background:var(--panel);padding:14px;display:flex;flex-direction:column;gap:10px}
+  h1{font-size:18px;margin:0}
+  .profile{display:flex;gap:10px;align-items:center}
+  .avatar{width:46px;height:46px;border-radius:8px;background:linear-gradient(90deg,#2a9df4,#8b5cf6);display:flex;align-items:center;justify-content:center;font-weight:700}
+  .btn{background:var(--accent);border:none;padding:8px 12px;border-radius:8px;color:white;cursor:pointer}
+  .small-btn{padding:6px 8px;font-size:13px}
+  .chats{overflow:auto;padding-right:6px;margin-top:6px}
+  .chat-item{padding:8px;border-radius:8px;cursor:pointer}
+  .main{display:flex;flex-direction:column;background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent)}
+  .top{display:flex;justify-content:space-between;padding:12px;border-bottom:1px solid rgba(255,255,255,0.02)}
+  .messages{flex:1;padding:16px;overflow:auto}
+  .msg-row{display:flex;gap:8px;margin-bottom:12px;max-width:78%}
+  .msg-row.me{margin-left:auto;flex-direction:row-reverse}
+  .bubble{padding:10px 12px;border-radius:12px;background:#111827;box-shadow:0 2px 6px rgba(2,6,23,0.6);color:#e6eef6}
+  .bubble.me{background:linear-gradient(180deg,#2b6cb0,#224e85);color:#fff}
+  .msg-time{font-size:11px;color:var(--muted);margin-top:6px}
+  .composer{display:flex;gap:8px;padding:12px;border-top:1px solid rgba(255,255,255,0.03);align-items:center;background:var(--panel)}
+  .composer input[type="text"]{flex:1;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.03);background:transparent;color:inherit}
+  .composer select{padding:8px;border-radius:8px;background:#0b1228;color:#fff;border:1px solid rgba(255,255,255,0.03)}
+  .emoji-row{display:flex;gap:8px;padding:6px;flex-wrap:wrap}
+  pre { background:#020617;padding:12px;border-radius:10px;overflow:auto;position:relative;margin:8px 0;font-family:Consolas,monospace;font-size:13px;}
+  code { white-space:pre; display:block; }
+  .copy-btn{position:absolute;top:8px;right:8px;background:#1f2937;border:none;padding:6px;border-radius:6px;color:#fff;cursor:pointer}
+  .inline-note{font-size:12px;color:var(--muted)}
+  .modal{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,0.5);display:none;align-items:center;justify-content:center;z-index:60}
+  .card{background:var(--panel);padding:16px;border-radius:10px;width:520px}
+  .admin-summary{font-size:13px;color:var(--muted);white-space:pre-wrap}
+  @media(max-width:860px){.app{grid-template-columns: 1fr}.sidebar{display:none}}
+</style>
+</head>
+<body>
+<div class="app" id="app" style="display:grid">
+  <aside class="sidebar">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div>
+        <h1>Mini GPT</h1>
+        <div class="inline-note">Локальный single-file AI assistant</div>
+      </div>
+      <div class="avatar">AI</div>
+    </div>
+
+    <div style="margin-top:8px">
+      <button class="btn" id="openSmart">Открыть Smart Chat</button>
+    </div>
+
+    <div style="margin-top:12px">
+      <div style="display:flex;gap:8px">
+        <button class="small-btn" id="openSettings">Smart settings</button>
+        <button class="small-btn" id="openAdmin">Admin</button>
+      </div>
+      <div style="margin-top:8px" class="inline-note">Выбор языка для подсказки/кода и скачивание</div>
+    </div>
+
+    <div style="margin-top:12px">
+      <div style="font-size:13px;color:var(--muted);margin-bottom:6px">Чаты</div>
+      <div class="chats">
+        <div class="chat-item" id="chat_smart">🤖 Smart Chat</div>
+        <div class="chat-item" id="chat_global">🌍 Global</div>
+      </div>
+    </div>
+
+    <div style="margin-top:auto">
+      <div style="font-size:13px;color:var(--muted);margin-bottom:6px">Контакты</div>
+      <div class="inline-note">Локальный demo — пользователи в localStorage</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="top">
+      <div>
+        <div style="font-weight:700" id="chatTitle">🤖 Smart Chat</div>
+        <div class="inline-note" id="chatMeta">Умный помощник — даёт код, объясняет, генерирует файлы</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <div id="smartIndicator" class="inline-note" style="display:none">Smart: ON</div>
+      </div>
+    </div>
+
+    <div class="messages" id="messages"></div>
+
+    <div style="padding:8px;background:var(--panel)">
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+        <select id="codeLang">
+          <option value="">💬 Обычный текст</option>
+          <option value="html">HTML</option>
+          <option value="js">JavaScript</option>
+          <option value="python">Python</option>
+          <option value="css">CSS</option>
+        </select>
+        <button class="small-btn" id="downloadConversation">↓ Скач. разговор</button>
+        <div style="flex:1"></div>
+        <span class="inline-note">Тема: <input id="systemHint" placeholder="например: Помогай как опытный фронтендер" style="background:transparent;border:none;color:#fff"></span>
+      </div>
+
+      <div class="composer">
+        <input type="text" id="messageInput" placeholder="Напишите сообщение или вставьте код...">
+        <button id="sendBtn" class="btn">Отправить</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Modals -->
+<div class="modal" id="settingsModal"><div class="card">
+  <h3>Smart settings</h3>
+  <p class="inline-note">Рекомендуется использовать сервер-прокси для защиты ключа. Однако можно временно вставить OpenAI ключ здесь (опасно).</p>
+  <label style="display:block;margin:6px 0">OpenAI API Key (client-side, optional):<input id="openaiKey" style="width:100%;padding:8px;border-radius:6px;border:none;background:#0b1228;color:#fff"></label>
+  <label style="display:block;margin:6px 0">Server proxy URL (recommended):<input id="serverUrl" placeholder="https://your-server.example/api/chat" style="width:100%;padding:8px;border-radius:6px;border:none;background:#0b1228;color:#fff"></label>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+    <button id="saveSettings" class="btn small-btn">Сохранить</button>
+    <button id="closeSettings" class="small-btn" style="background:#6b7280">Отмена</button>
+  </div>
+</div></div>
+
+<div class="modal" id="adminModal"><div class="card">
+  <h3>Admin panel</h3>
+  <div id="adminInfo" class="admin-summary">Загружаю…</div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+    <button id="clearStorage" class="small-btn" style="background:#ef4444">Очистить данные</button>
+    <button id="closeAdmin" class="small-btn" style="background:#6b7280">Закрыть</button>
+  </div>
+</div></div>
+
+<script>
+/* ====== State & helpers ====== */
+const $ = id => document.getElementById(id);
+let SMART = { openaiKey:'', serverUrl:'', useOpenAI:false };
+const CONV_KEY = 'mini_gpt_conv_v1';
+const MAX_CONTEXT = 12;
+
+function loadSettings(){ try{ const s = JSON.parse(localStorage.getItem('mini_gpt_settings')||'{}'); SMART = Object.assign(SMART,s); $('openaiKey').value=SMART.openaiKey||''; $('serverUrl').value=SMART.serverUrl||''; $('smartIndicator').style.display = SMART.openaiKey || SMART.serverUrl ? 'inline-flex':'none'; }catch(e){} }
+loadSettings();
+
+function saveSettings(){ SMART.openaiKey = $('openaiKey').value.trim(); SMART.serverUrl = $('serverUrl').value.trim(); SMART.useOpenAI = !!(SMART.openaiKey || SMART.serverUrl); localStorage.setItem('mini_gpt_settings', JSON.stringify(SMART)); $('smartIndicator').style.display = SMART.useOpenAI ? 'inline-flex':'none'; }
+
+/* Conversation in localStorage: array of {role:'user'|'assistant'|'system',content, ts} */
+function loadConversation(){ return JSON.parse(localStorage.getItem(CONV_KEY) || '[]'); }
+function saveConversation(conv){ localStorage.setItem(CONV_KEY, JSON.stringify(conv)); }
+function pushMessage(role, content){
+  const conv = loadConversation();
+  conv.push({role, content, ts: Date.now()});
+  // keep reasonable size
+  if(conv.length > 200) conv.splice(0, conv.length - 200);
+  saveConversation(conv);
+}
+function getContext(limit = MAX_CONTEXT){
+  const conv = loadConversation();
+  // map to chat format expected by OpenAI
+  return conv.slice(-limit).map(m => ({ role: m.role, content: m.content }));
+}
+
+/* UI rendering: Markdown-like rendering with code blocks */
+function renderMessageEl(m){
+  const row = document.createElement('div');
+  row.className = 'msg-row' + (m.role === 'user' ? ' me' : '');
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble' + (m.role === 'user' ? ' me' : '');
+  if(typeof m.content === 'string' && /```[\s\S]*```/.test(m.content)){
+    // render replacing ```lang\ncode\n```
+    const html = m.content.replace(/```(\w+)?\n([\s\S]*?)```/g, (all, lang, code) => {
+      const safe = code.replace(/</g,'&lt;');
+      return `<pre><button class="copy-btn" onclick="copyCode(this)">📋</button><code data-lang="${lang||''}">${safe}</code></pre>`;
+    }).replace(/\n/g,'<br>');
+    bubble.innerHTML = html;
+  } else {
+    // simple text, keep newlines
+    bubble.innerHTML = (m.content||'').toString().replace(/\n/g,'<br>');
+  }
+  row.appendChild(bubble);
+  return row;
+}
+
+function appendMessageToUI(m){
+  const container = $('messages');
+  container.appendChild(renderMessageEl(m));
+  container.scrollTop = container.scrollHeight;
+}
+
+/* copy code helper (accessed from markup) */
+function copyCode(btn){
+  const code = btn.parentElement.querySelector('code').innerText;
+  navigator.clipboard.writeText(code);
+  const prev = btn.textContent;
+  btn.textContent = '✅';
+  setTimeout(()=> btn.textContent = '📋', 1000);
+}
+
+/* download conversation */
+function downloadConversation(){
+  const conv = loadConversation().map(m => `[${new Date(m.ts).toLocaleString()}] ${m.role.toUpperCase()}:\n${m.content}\n\n`).join('\n');
+  const blob = new Blob([conv], {type:'text/plain'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'conversation.txt'; a.click();
+}
+
+/* simple local fallback responder (if no OpenAI) */
+function localResponder(userText){
+  const t = userText.toLowerCase();
+  if(t.includes('привет') || t.includes('здрав')) return "Привет! Я — локальный помощник. Могу предложить пример кода. Скажи, какой язык выбрать.";
+  if(t.includes('html') || t.includes('<div')) return "Вот пример кнопки в HTML:\n```html\n<button id=\"btn\">Нажми</button>\n```\nМогу добавить JS или CSS.";
+  if(t.includes('javascript')||t.includes('js')) return "Пример JS:\n```js\nconsole.log('hello world');\n```";
+  if(t.includes('python')) return "Пример Python:\n```python\nprint('hello from python')\n```";
+  if(t.includes('скачай')||t.includes('файл')) return "Могу сгенерировать файл: скажи имя и язык (например `hello.py`).";
+  // fallback
+  return "Интересно! Можешь уточнить? Если хочешь код — выбери язык сверху и напиши что нужно.";
+}
+
+/* ====== OpenAI call (client or proxy) ====== */
+async function callOpenAI(userInput){
+  // Build messages: include optional system hint
+  const systemHint = ($('systemHint').value || '').trim() || "You are a helpful assistant. Provide clear answers. Format code in Markdown triple-backticks with language when appropriate.";
+  const messages = [{role:'system', content: systemHint}, ...getContext()];
+  messages.push({role:'user', content: userInput});
+
+  // If serverUrl is provided, call proxy
+  if(SMART.serverUrl){
+    try{
+      const resp = await fetch(SMART.serverUrl, {
+        method:'POST',
+        headers:{ 'Content-Type':'application/json' },
+        body: JSON.stringify({ model: 'gpt-4o-mini', messages })
+      });
+      if(!resp.ok) throw new Error('proxy error '+resp.status);
+      const data = await resp.json();
+      // Expected proxy to forward OpenAI response shape
+      // Support either {choices[0].message.content} or plain {content}
+      const content = data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : (data.content || JSON.stringify(data));
+      return content;
+    } catch(err){
+      console.error('proxy error', err);
+      return "Ошибка прокси: " + err.message;
+    }
+  }
+
+  // Else, if key present, call OpenAI directly (unsafe)
+  if(SMART.openaiKey){
+    try{
+      const resp = await fetch("https://api.openai.com/v1/chat/completions", {
+        method:'POST',
+        headers:{
+          "Content-Type":"application/json",
+          "Authorization":"Bearer "+SMART.openaiKey
+        },
+        body: JSON.stringify({
+          model: "gpt-4o-mini", // you can change model name
+          messages,
+          max_tokens: 700,
+          temperature: 0.2
+        })
+      });
+      if(!resp.ok){
+        const txt = await resp.text();
+        console.error('openai err', resp.status, txt);
+        return "OpenAI error: " + resp.status + " — " + txt.slice(0,400);
+      }
+      const data = await resp.json();
+      const content = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+      return content || "OpenAI вернул пустой ответ.";
+    } catch(err){
+      console.error('callOpenAI err', err);
+      return "Ошибка запроса: " + err.message;
+    }
+  }
+
+  // fallback local responder
+  return localResponder(userInput);
+}
+
+/* ====== Main send flow ====== */
+async function sendMessage(){
+  const input = $('messageInput'); const text = input.value.trim();
+  if(!text) return;
+  const lang = $('codeLang').value;
+  const payloadText = lang ? "```" + lang + "\n" + text + "\n```" : text;
+
+  // push user message
+  pushMessage('user', payloadText);
+  appendMessageToUI({role:'user', content: payloadText});
+  input.value='';
+
+  // call model
+  appendMessageToUI({role:'assistant', content: '... генерирую ответ (подождите)'});
+  // show typing state: replace last assistant placeholder later
+  const messagesContainer = $('messages');
+  const placeholder = messagesContainer.lastElementChild;
+
+  const response = await callOpenAI(text);
+
+  // remove placeholder
+  if(placeholder) placeholder.remove();
+
+  // push assistant
+  pushMessage('assistant', response);
+  appendMessageToUI({role:'assistant', content: response});
+}
+
+/* ====== UI bindings ====== */
+$('openSmart').onclick = ()=>{ $('chatTitle').textContent='🤖 Smart Chat'; $('chatMeta').textContent='Умный помощник — даёт код и объяснения'; };
+$('openSettings').onclick = ()=> $('settingsModal').style.display='flex';
+$('closeSettings').onclick = ()=> $('settingsModal').style.display='none';
+$('saveSettings').onclick = ()=>{ saveSettings(); $('settingsModal').style.display='none'; alert('Сохранено. Smart: ' + (SMART.useOpenAI ? 'ON' : 'OFF') ); };
+$('sendBtn').onclick = sendMessage;
+$('messageInput').addEventListener('keydown', e=>{ if(e.key==='Enter') sendMessage(); });
+$('downloadConversation').onclick = downloadConversation;
+
+/* Admin */
+$('openAdmin').onclick = ()=> {
+  const conv = loadConversation();
+  const settings = JSON.parse(localStorage.getItem('mini_gpt_settings')||'{}');
+  $('adminInfo').textContent = `Conversation messages: ${conv.length}\nSettings:\n${JSON.stringify(settings,null,2)}`;
+  $('adminModal').style.display='flex';
+};
+$('closeAdmin').onclick = ()=> $('adminModal').style.display='none';
+$('clearStorage').onclick = ()=> { if(confirm('Очистить данные localStorage?')){ localStorage.removeItem(CONV_KEY); localStorage.removeItem('mini_gpt_settings'); alert('Очистил'); location.reload(); } };
+
+/* init */
+function initUI(){
+  // load conversation
+  const conv = loadConversation();
+  conv.forEach(m => appendMessageToUI({role:m.role, content:m.content}));
+}
+loadSettings();
+initUI();
+
+/* expose for copy button handlers embedded in markup */
+window.copyCode = copyCode;
+
+</script>
+<button id="btn">Нажми</button>
+
+</body>
+</html>

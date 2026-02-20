@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mini ChatGPT — All in One</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  font-family:system-ui,Arial;
+  background:#0b1220;
+  color:#fff;
+  display:flex;
+  height:100vh;
+}
+.sidebar{
+  width:260px;
+  background:#020617;
+  padding:12px;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.main{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+}
+.messages{
+  flex:1;
+  padding:12px;
+  overflow:auto;
+}
+.bubble{
+  max-width:78%;
+  margin-bottom:12px;
+  padding:10px 12px 34px;
+  border-radius:14px;
+  position:relative;
+  white-space:pre-wrap;
+  word-break:break-word;
+}
+.me{margin-left:auto;background:#2563eb}
+.bot{background:#1f2937}
+.controls{
+  display:flex;
+  gap:8px;
+  padding:10px;
+  background:#020617;
+}
+input{
+  flex:1;
+  padding:10px;
+  border-radius:10px;
+  border:none;
+}
+button{
+  padding:8px 12px;
+  border:none;
+  border-radius:10px;
+  cursor:pointer;
+  background:#2563eb;
+  color:#fff;
+}
+pre{
+  background:#020617;
+  padding:10px 10px 42px;
+  border-radius:10px;
+  overflow:auto;
+  position:relative;
+}
+.copy-btn,.copy-all,.download-code{
+  position:absolute;
+  bottom:6px;
+  padding:6px;
+  border-radius:6px;
+  font-size:12px;
+  cursor:pointer;
+  opacity:.85;
+}
+.copy-btn{right:6px;background:#1f2937}
+.download-code{right:46px;background:#065f46}
+.copy-all{left:6px;background:#334155}
+.modal{
+  position:fixed;
+  inset:0;
+  background:rgba(0,0,0,.6);
+  display:none;
+  align-items:center;
+  justify-content:center;
+}
+.card{
+  background:#020617;
+  padding:16px;
+  border-radius:12px;
+  width:320px;
+}
+select{width:100%;padding:8px;border-radius:8px}
+@media(max-width:800px){.sidebar{display:none}}
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+  <h3>Mini GPT</h3>
+  <div id="userInfo">Гость</div>
+  <button onclick="openReg()">Регистрация / Premium+</button>
+  <hr>
+  <button onclick="switchBot('free')">🤖 Assistant</button>
+  <button id="premiumBtn" style="display:none" onclick="switchBot('premium')">👑 PremiumBot</button>
+</div>
+
+<div class="main">
+  <div class="messages" id="messages"></div>
+  <div class="controls">
+    <input id="input" placeholder="Напиши вопрос или код">
+    <button onclick="send()">➤</button>
+  </div>
+</div>
+
+<!-- REGISTRATION -->
+<div class="modal" id="regModal">
+  <div class="card">
+    <h3>Регистрация</h3>
+    <select id="regType">
+      <option value="free">Обычная</option>
+      <option value="premium">Premium+</option>
+    </select><br><br>
+    <input id="email" placeholder="gmail.com"><br><br>
+    <input id="name" placeholder="Имя"><br><br>
+    <button onclick="register()">Готово</button>
+    <button onclick="closeReg()">Отмена</button>
+  </div>
+</div>
+
+<script>
+const messagesDiv = document.getElementById('messages');
+const input = document.getElementById('input');
+const premiumBtn = document.getElementById('premiumBtn');
+const userInfo = document.getElementById('userInfo');
+
+let bot='free';
+let user = JSON.parse(localStorage.getItem('user')||'null');
+let history = JSON.parse(localStorage.getItem('history')||'[]');
+
+function save(){localStorage.setItem('history',JSON.stringify(history))}
+function renderHistory(){history.forEach(m=>addBubble(m.text,m.me,false))}
+
+function addBubble(text,me=false,saveIt=true){
+  const d=document.createElement('div');
+  d.className='bubble '+(me?'me':'bot');
+
+  if(text.includes('```')){
+    d.innerHTML=text.replace(/```([\s\S]*?)```/g,
+      `<pre>
+        <button class="copy-btn" onclick="copyCode(this)">📋</button>
+        <button class="download-code" onclick="downloadCode(this)">⬇</button>
+        <button class="copy-all" onclick="copyAll(this)">📄</button>
+        <code>$1</code>
+      </pre>`
+    );
+  }else{
+    d.textContent=text;
+  }
+
+  messagesDiv.appendChild(d);
+  messagesDiv.scrollTop=messagesDiv.scrollHeight;
+
+  if(saveIt){
+    history.push({text,me});
+    save();
+  }
+}
+
+function copyCode(btn){
+  navigator.clipboard.writeText(btn.parentElement.querySelector('code').innerText);
+  btn.textContent='✓';
+}
+
+function copyAll(btn){
+  if(!user || !user.premium){
+    alert('Доступно только в Premium+');
+    return;
+  }
+  navigator.clipboard.writeText(btn.parentElement.innerText);
+  btn.textContent='✓';
+}
+
+function downloadCode(btn){
+  const code=btn.parentElement.querySelector('code').innerText;
+  const blob=new Blob([code],{type:'text/plain'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='code.txt';
+  a.click();
+}
+
+function send(){
+  const t=input.value.trim();
+  if(!t) return;
+  input.value='';
+  addBubble(t,true);
+
+  setTimeout(()=>{
+    if(bot==='premium'){
+      addBubble(
+`👑 Premium ответ:
+Я объясняю подробно и исправляю код.
+
+\`\`\`js
+// пример улучшенного кода
+function sum(a,b){
+  return a+b;
+}
+\`\`\`
+`
+      );
+    }else{
+      addBubble(
+`🤖 Ответ:
+\`\`\`js
+console.log("hello");
+\`\`\`
+`
+      );
+    }
+  },600);
+}
+
+function switchBot(b){
+  if(b==='premium' && (!user||!user.premium)){
+    alert('Нужно Premium+');
+    return;
+  }
+  bot=b;
+  addBubble('Переключено на '+(b==='premium'?'PremiumBot':'Assistant'),false);
+}
+
+function openReg(){regModal.style.display='flex'}
+function closeReg(){regModal.style.display='none'}
+
+regType.onchange=()=>{
+  if(regType.value==='premium'){
+    email.value='example@gmail.com';
+    name.value='Premium User';
+  }
+}
+
+function register(){
+  user={
+    email:email.value,
+    name:name.value||'User',
+    premium:regType.value==='premium'
+  };
+  localStorage.setItem('user',JSON.stringify(user));
+  userInfo.textContent=user.name+' — '+(user.premium?'Premium+':'Free');
+  if(user.premium) premiumBtn.style.display='block';
+  closeReg();
+  alert(user.premium?'Premium+ включён 👑':'Регистрация успешна');
+}
+
+if(user){
+  userInfo.textContent=user.name+' — '+(user.premium?'Premium+':'Free');
+  if(user.premium) premiumBtn.style.display='block';
+}
+renderHistory();
+</script>
+
+</body>
+</html>
